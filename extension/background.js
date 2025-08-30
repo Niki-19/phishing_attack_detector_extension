@@ -1,49 +1,35 @@
-// background.js
-
-// Simulate an AI Model that predicts phishing probability
-function fakePhishingAI(url) {
-    const phishingKeywords = ["login", "verify", "secure", "account", "update", "bank", "password", "confirm", "signin"];
-    let score = 0;
-
-    // Give points for suspicious keywords
-    phishingKeywords.forEach(keyword => {
-        if (url.toLowerCase().includes(keyword)) {
-            score += 15; // Each keyword adds 15% risk
-        }
-    });
-
-    // Bonus risks
-    if (url.length > 75) {
-        score += 10; // Long URLs are suspicious
-    }
-    if (url.startsWith("http://")) {
-        score += 10; // Non-HTTPS URLs are suspicious
-    }
-    if (/\d+\.\d+\.\d+\.\d+/.test(url)) {
-        score += 20; // IP address instead of domain
-    }
-
-    // Limit the score to 100%
-    if (score > 100) {
-        score = 100;
-    }
-
-    return score;
-}
-
-// Listen for messages from content.js
-chrome.runtime.onMessage.addListener(function(request, sender, sendResponse) {
-    if (request.action === "checkUrl") {
-        const url = request.url;
-
-        const phishingScore = fakePhishingAI(url);
-
-        console.log(`[Phishing Detector] URL: ${url} - Score: ${phishingScore}%`);
-
-        // Define threshold: flag as phishing if score > 70%
-        const isPhishing = phishingScore >= 70;
-
-        sendResponse({ isPhishing: isPhishing, score: phishingScore });
-    }
-    return true; // Required for async response
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.create({
+    id: "checkPhishing",
+    title: "Check for Phishing",
+    contexts: ["link"]
+  });
 });
+
+chrome.contextMenus.onClicked.addListener((info) => {
+  if (info.menuItemId === "checkPhishing" && info.linkUrl) {
+    checkUrl(info.linkUrl);
+  }
+});
+
+async function checkUrl(url) {
+  try {
+    const response = await fetch('http://localhost:5000/predict', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url })
+    });
+    const data = await response.json();
+    
+    if (data.prediction === 0) {
+      chrome.notifications.create({
+        type: 'basic',
+        iconUrl: 'icons/icon48.png',
+        title: 'Phishing Alert',
+        message: 'This link appears dangerous: ' + url
+      });
+    }
+  } catch (error) {
+    console.error("Error:", error);
+  }
+}

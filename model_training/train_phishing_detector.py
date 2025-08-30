@@ -1,34 +1,48 @@
-# model_training/train_phishing_detector.py
-
 import pandas as pd
+from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
-import joblib
-import os
+from sklearn.metrics import accuracy_score
+import pickle
+import re
 
-# Load dataset
-dataset_path = os.path.join('phishing_dataset', 'urldata.csv')
-data = pd.read_csv(dataset_path)
+def extract_features(url):
+    features = {
+        'length': len(url),
+        'has_https': int(url.startswith('https://')),
+        'has_http': int(url.startswith('http://')),
+        'has_www': int('www.' in url),
+        'num_dots': url.count('.'),
+        'num_hyphens': url.count('-'),
+        'num_underscores': url.count('_'),
+        'num_slashes': url.count('/'),
+        'num_questionmarks': url.count('?'),
+        'num_equals': url.count('='),
+        'num_ats': url.count('@'),
+        'num_ampersands': url.count('&'),
+        'num_digits': sum(c.isdigit() for c in url),
+        'num_letters': sum(c.isalpha() for c in url),
+        'has_ip': int(bool(re.match(r'\d+\.\d+\.\d+\.\d+', url)))
+    }
+    return features
 
-# Encode labels: 'bad' -> 1 (phishing), 'good' -> 0 (safe)
-data['label'] = data['label'].apply(lambda x: 1 if x.strip().lower() == 'bad' else 0)
+# Load the dataset
+data = pd.read_csv(r'C:\Users\biswa\Downloads\phishing_detector_extension\model_training\phishing_dataset\urldata.csv')
 
-# Create new features
-data['url_length'] = data['url'].apply(lambda x: len(x))
-data['has_https'] = data['url'].apply(lambda x: 1 if 'https' in x else 0)
-data['dot_count'] = data['url'].apply(lambda x: x.count('.'))
-data['hyphen_count'] = data['url'].apply(lambda x: x.count('-'))
-data['at_count'] = data['url'].apply(lambda x: x.count('@'))
-data['special_char_count'] = data['url'].apply(lambda x: sum(not c.isalnum() for c in x))
+# Extract features
+X = data['url'].apply(extract_features).apply(pd.Series)
+y = data['label'].apply(lambda x: 1 if x == 'bad' else 0)
 
-# Define features and labels
-X = data[['url_length', 'has_https', 'dot_count', 'hyphen_count', 'at_count', 'special_char_count']]
-y = data['label']
+# Split the data
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
-# Train model
+# Train the model
 model = RandomForestClassifier(n_estimators=100, random_state=42)
-model.fit(X, y)
+model.fit(X_train, y_train)
 
-# Save model
-joblib.dump(model, 'phishing_detector.pkl')
+# Evaluate the model
+y_pred = model.predict(X_test)
+print(f"Accuracy: {accuracy_score(y_test, y_pred)}")
 
-print("✅ Model trained and saved successfully as phishing_detector.pkl")
+# Save the model
+with open('phishing_model.pkl', 'wb') as f:
+    pickle.dump(model, f)
